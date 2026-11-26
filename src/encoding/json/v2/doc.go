@@ -240,6 +240,14 @@
 // without changing the semantic meaning of the data, then it provides a
 // greater degree of confidence that the data is more secure and interoperable.
 //
+// RFC 8259, section 9, permits implementations to limit the nesting depth
+// of JSON. Since nested JSON values are processed recursively, a deeply nested
+// input may otherwise exhaust the goroutine stack.
+// By default, v2 rejects JSON nested deeper than 10000 levels, as does v1.
+// To change the limit, pass the [jsontext.WithDepthLimit] option to
+// the functions in this package or in [encoding/json/jsontext].
+// The v1 functions accept no options, so their limit cannot be changed.
+//
 // The v2 API generally chooses more secure defaults than v1,
 // but care should still be taken with large integers or unknown members.
 //

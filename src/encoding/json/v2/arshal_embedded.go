@@ -60,6 +60,11 @@ func marshalEmbeddedFallbackAll(enc *jsontext.Encoder, vm maybeAddressableValue,
 		defer export.PutBufferedDecoder(dec)
 		xd := export.Decoder(dec)
 		xd.Flags.Set(jsonflags.AllowDuplicateNames | jsonflags.AllowInvalidUTF8 | 1)
+		// Parse b with the depth limit remaining in the encoder,
+		// where the JSON object in b is at the depth of the enclosing object.
+		// Thus, a value nested too deeply is reported at the same JSON value
+		// as the encoder would report it, and the recursion stays bounded.
+		xd.SetMaxDepth(mo.MaxDepth() + 1 - uint(enc.StackDepth()))
 
 		tok, err := dec.ReadToken()
 		if err != nil {

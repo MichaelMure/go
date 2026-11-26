@@ -41,15 +41,20 @@ var ErrDuplicateName = errors.New("duplicate object member name")
 // This error is directly wrapped within a [SyntacticError] when produced.
 var ErrNonStringName = errors.New("object member name must be a string")
 
+// ErrMaxDepth indicates that the [Encoder] or [Decoder]
+// could not make progress since the current top-level JSON value
+// has a nesting that would exceed the maximum depth (see [WithDepthLimit]).
+// This error is directly wrapped within a [SyntacticError] when produced.
+var ErrMaxDepth = errors.New("exceeded max depth")
+
 var (
 	errMissingValue  = errors.New("missing value after object name")
 	errMismatchDelim = errors.New("mismatching structural token for object or array")
-	errMaxDepth      = errors.New("exceeded max depth")
 
 	errInvalidNamespace = errors.New("object namespace is in an invalid state")
 )
 
-// maxNestingDepth is the maximum nesting depth of JSON objects and arrays.
+// maxNestingDepth is the default limit if [WithDepthLimit] is not specified.
 const maxNestingDepth = jsonopts.DefaultDepthLimit
 
 type state struct {
@@ -298,15 +303,16 @@ func (m *stateMachine) appendNumber() error {
 }
 
 // pushObject appends a JSON begin object token as next in the sequence.
+// The maxDepth is the maximum allowed nesting depth (see [jsonopts.Struct.MaxDepth]).
 // If an error is returned, the state is not mutated.
-func (m *stateMachine) pushObject() error {
+func (m *stateMachine) pushObject(maxDepth uint) error {
 	switch {
 	case m.Last.NeedObjectName():
 		return ErrNonStringName
 	case !m.Last.isValidNamespace():
 		return errInvalidNamespace
-	case len(m.Stack) == maxNestingDepth:
-		return errMaxDepth
+	case uint(len(m.Stack)) >= maxDepth:
+		return ErrMaxDepth
 	default:
 		m.Last.Increment()
 		m.Stack = append(m.Stack, m.Last)
@@ -333,15 +339,16 @@ func (m *stateMachine) popObject() error {
 }
 
 // pushArray appends a JSON begin array token as next in the sequence.
+// The maxDepth is the maximum allowed nesting depth (see [jsonopts.Struct.MaxDepth]).
 // If an error is returned, the state is not mutated.
-func (m *stateMachine) pushArray() error {
+func (m *stateMachine) pushArray(maxDepth uint) error {
 	switch {
 	case m.Last.NeedObjectName():
 		return ErrNonStringName
 	case !m.Last.isValidNamespace():
 		return errInvalidNamespace
-	case len(m.Stack) == maxNestingDepth:
-		return errMaxDepth
+	case uint(len(m.Stack)) >= maxDepth:
+		return ErrMaxDepth
 	default:
 		m.Last.Increment()
 		m.Stack = append(m.Stack, m.Last)

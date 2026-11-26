@@ -1,0 +1,2 @@
+pkg encoding/json/jsontext, func WithDepthLimit(int) jsonopts.Options #56733
+pkg encoding/json/jsontext, var ErrMaxDepth error #56733

@@ -35,6 +35,7 @@ import (
 //   - [Multiline] affects encoding only
 //   - [WithIndent] affects encoding only
 //   - [WithIndentPrefix] affects encoding only
+//   - [WithDepthLimit] affects encoding and decoding
 //
 // Options that do not affect a particular operation are ignored.
 //
@@ -269,8 +270,25 @@ func WithIndentPrefix(prefix string) Options {
 	return jsonopts.IndentPrefix(prefix)
 }
 
+// WithDepthLimit sets a limit on the maximum depth of JSON nesting
+// that may be consumed or produced for each top-level JSON value.
+// If a [Decoder] or [Encoder] method call would need to consume or produce
+// a depth greater than n to make progress on the top-level JSON value,
+// then the call will report an error wrapping [ErrMaxDepth].
+//
+// A non-positive limit is equivalent to no limit at all.
+// If unspecified, the default limit is 10000.
+// This affects either encoding or decoding.
+//
+// Since nested JSON values are processed recursively, raising or disabling
+// the limit allows deeply nested input to exhaust the goroutine stack,
+// which is a fatal error that cannot be recovered.
+func WithDepthLimit(n int) Options {
+	return jsonopts.DepthLimit(n)
+}
+
 /*
-// TODO(https://go.dev/issue/56733): Implement WithByteLimit and WithDepthLimit.
+// TODO(https://go.dev/issue/56733): Implement WithByteLimit.
 // Remember to also update the "Security Considerations" section.
 
 // WithByteLimit sets a limit on the number of bytes of input or output bytes
@@ -287,18 +305,5 @@ func WithIndentPrefix(prefix string) Options {
 // This affects either encoding or decoding.
 func WithByteLimit(n int64) Options {
 	return jsonopts.ByteLimit(max(n, 0))
-}
-
-// WithDepthLimit sets a limit on the maximum depth of JSON nesting
-// that may be consumed or produced for each top-level JSON value.
-// If a [Decoder] or [Encoder] method call would need to consume or produce
-// a depth greater than n to make progress on the top-level JSON value,
-// then the call will report an error.
-//
-// A non-positive limit is equivalent to no limit at all.
-// If unspecified, the default limit is 10000.
-// This affects either encoding or decoding.
-func WithDepthLimit(n int) Options {
-	return jsonopts.DepthLimit(max(n, 0))
 }
 */

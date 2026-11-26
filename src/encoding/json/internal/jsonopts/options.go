@@ -35,7 +35,7 @@ type CoderValues struct {
 	Indent       string // jsonflags.Indent
 	IndentPrefix string // jsonflags.IndentPrefix
 	ByteLimit    int64  // jsonflags.ByteLimit
-	DepthLimit   int    // jsonflags.DepthLimit
+	DepthLimit   int    // jsonflags.DepthLimit XOR DefaultDepthLimit; see MaxDepth
 }
 
 type ArshalValues struct {
@@ -113,7 +113,7 @@ func GetOption[T any](opts Options, setter func(T) Options) (T, bool) {
 		if !structOpts.Flags.Has(jsonflags.DepthLimit) {
 			return zero, false
 		}
-		return any(structOpts.DepthLimit).(T), true
+		return any(max(structOpts.DepthLimit^DefaultDepthLimit, 0)).(T), true
 	default:
 		v, ok := GetUnknownOption(*structOpts, opt)
 		return v.(T), ok
@@ -148,7 +148,10 @@ func (dst *Struct) Join(srcs ...Options) {
 			dst.ByteLimit = int64(src)
 		case DepthLimit:
 			dst.Flags.Set(jsonflags.DepthLimit | 1)
-			dst.DepthLimit = int(src)
+			if src <= 0 {
+				src = -1 // no limit; see MaxDepth
+			}
+			dst.DepthLimit = int(src) ^ DefaultDepthLimit
 		case *Struct:
 			dst.Flags.Join(src.Flags)
 			if src.Flags.Has(jsonflags.NonBooleanFlags) {
@@ -202,10 +205,30 @@ func ChangedWhitespace(s1, s2 Struct) bool {
 		(s2.Flags.Get(jsonflags.Multiline) && (s1.Indent != s2.Indent || s1.IndentPrefix != s2.IndentPrefix))
 }
 
-// DefaultDepthLimit is the maximum nesting depth of JSON objects and arrays.
+// DefaultDepthLimit is the maximum nesting depth of JSON objects and arrays
+// if jsontext.WithDepthLimit is not specified.
 // Per RFC 8259, section 9, implementations may enforce a maximum depth.
 // Such a limit is necessary to prevent stack overflows.
 const DefaultDepthLimit = 10000
+
+// MaxDepth reports the maximum nesting depth of JSON objects and arrays
+// according to jsontext.WithDepthLimit, where no limit is reported as
+// the maximum uint value so that callers need only a single comparison.
+//
+// DepthLimit stores the limit XOR'd with DefaultDepthLimit so that
+// the zero value decodes as DefaultDepthLimit without any branch.
+// Join stores a non-positive limit as -1 (before the XOR),
+// which converts to the maximum uint value.
+func (s *Struct) MaxDepth() uint {
+	return uint(s.DepthLimit ^ DefaultDepthLimit)
+}
+
+// SetMaxDepth sets the maximum nesting depth reported by MaxDepth,
+// where the maximum uint value means no limit.
+// Unlike Join, it does not mark the jsonflags.DepthLimit option as present.
+func (s *Struct) SetMaxDepth(n uint) {
+	s.DepthLimit = int(n) ^ DefaultDepthLimit
+}
 
 type (
 	Indent       string // jsontext.WithIndent

@@ -121,7 +121,7 @@ func marshalObjectAny(enc *jsontext.Encoder, obj map[string]any, mo *jsonopts.St
 		}
 		// Optimize for marshaling an empty map without any preceding whitespace.
 		// If that would exceed the depth limit, let the slow path report the error.
-		if !mo.Flags.Get(jsonflags.AnyWhitespace) && !xe.Tokens.Last.NeedObjectName() && xe.Tokens.Depth() <= jsonopts.DefaultDepthLimit {
+		if !mo.Flags.Get(jsonflags.AnyWhitespace) && !xe.Tokens.Last.NeedObjectName() && uint(xe.Tokens.Depth()) <= mo.MaxDepth() {
 			xe.Buf = append(xe.Tokens.MayAppendDelim(xe.Buf, '{'), "{}"...)
 			xe.Tokens.Last.Increment()
 			if xe.NeedFlush() {
@@ -238,7 +238,7 @@ func marshalArrayAny(enc *jsontext.Encoder, arr []any, mo *jsonopts.Struct) erro
 		}
 		// Optimize for marshaling an empty slice without any preceding whitespace.
 		// If that would exceed the depth limit, let the slow path report the error.
-		if !mo.Flags.Get(jsonflags.AnyWhitespace) && !xe.Tokens.Last.NeedObjectName() && xe.Tokens.Depth() <= jsonopts.DefaultDepthLimit {
+		if !mo.Flags.Get(jsonflags.AnyWhitespace) && !xe.Tokens.Last.NeedObjectName() && uint(xe.Tokens.Depth()) <= mo.MaxDepth() {
 			xe.Buf = append(xe.Tokens.MayAppendDelim(xe.Buf, '['), "[]"...)
 			xe.Tokens.Last.Increment()
 			if xe.NeedFlush() {

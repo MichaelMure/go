@@ -188,6 +188,21 @@ func TestGet(t *testing.T) {
 	if v, ok := json.GetOption(json.DefaultOptionsV2(), ExperimentalSupportFormatTag); v || ok {
 		t.Errorf(`GetOption(..., ExperimentalSupportFormatTag) = (%v, %v), want (false, false)`, v, ok)
 	}
+	if v, ok := json.GetOption(opts, jsontext.WithDepthLimit); v != 0 || ok {
+		t.Errorf(`GetOption(..., WithDepthLimit) = (%v, %v), want (0, false)`, v, ok)
+	}
+	if v, ok := json.GetOption(jsontext.WithDepthLimit(5), jsontext.WithDepthLimit); v != 5 || !ok {
+		t.Errorf(`GetOption(..., WithDepthLimit) = (%v, %v), want (5, true)`, v, ok)
+	}
+	if v, ok := json.GetOption(jsontext.WithDepthLimit(10000), jsontext.WithDepthLimit); v != 10000 || !ok {
+		t.Errorf(`GetOption(..., WithDepthLimit) = (%v, %v), want (10000, true)`, v, ok)
+	}
+	if v, ok := json.GetOption(jsontext.WithDepthLimit(0), jsontext.WithDepthLimit); v != 0 || !ok {
+		t.Errorf(`GetOption(..., WithDepthLimit) = (%v, %v), want (0, true)`, v, ok)
+	}
+	if v, ok := json.GetOption(jsontext.WithDepthLimit(-5), jsontext.WithDepthLimit); v != 0 || !ok {
+		t.Errorf(`GetOption(..., WithDepthLimit) = (%v, %v), want (0, true)`, v, ok)
+	}
 }
 
 var sink struct {

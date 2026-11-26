@@ -603,10 +603,60 @@ func TestCoderStackPointer(t *testing.T) {
 }
 
 func TestCoderMaxDepth(t *testing.T) {
+	tests := []struct {
+		name     string
+		opts     []Options
+		maxDepth int
+	}{
+		{name: "Default", maxDepth: maxNestingDepth},
+		{name: "Limit2", opts: []Options{WithDepthLimit(2)}, maxDepth: 2},
+		{name: "Limit64", opts: []Options{WithDepthLimit(64)}, maxDepth: 64},
+		{name: "AboveDefault", opts: []Options{WithDepthLimit(maxNestingDepth + 1)}, maxDepth: maxNestingDepth + 1},
+		{name: "Overridden", opts: []Options{WithDepthLimit(1), WithDepthLimit(3)}, maxDepth: 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { testCoderMaxDepth(t, tt.maxDepth, tt.opts...) })
+	}
+
+	t.Run("Unlimited", func(t *testing.T) {
+		const depth = 3 * maxNestingDepth
+		arrays := Value(strings.Repeat(`[`, depth) + strings.Repeat(`]`, depth))
+		objects := Value(strings.Repeat(`{"":`, depth) + `""` + strings.Repeat(`}`, depth))
+		for _, opt := range []Options{WithDepthLimit(0), WithDepthLimit(-1)} {
+			for _, in := range []Value{arrays, objects} {
+				if !in.IsValid(opt) {
+					t.Fatalf("Value.IsValid = false, want true")
+				}
+				if err := NewEncoder(new(bytes.Buffer), opt).WriteValue(in); err != nil {
+					t.Fatalf("Encoder.WriteValue error: %v", err)
+				}
+				v := in.Clone()
+				if err := v.Canonicalize(opt); err != nil {
+					t.Fatalf("Value.Canonicalize error: %v", err)
+				}
+				dec := NewDecoder(bytes.NewReader(in), opt)
+				enc := NewEncoder(new(bytes.Buffer), opt)
+				for {
+					tok, err := dec.ReadToken()
+					if err == io.EOF {
+						break
+					} else if err != nil {
+						t.Fatalf("Decoder.ReadToken error: %v", err)
+					}
+					if err := enc.WriteToken(tok); err != nil {
+						t.Fatalf("Encoder.WriteToken error: %v", err)
+					}
+				}
+			}
+		}
+	})
+}
+
+func testCoderMaxDepth(t *testing.T, maxDepth int, opts ...Options) {
 	trimArray := func(b []byte) []byte { return b[len(`[`) : len(b)-len(`]`)] }
-	maxArrays := []byte(strings.Repeat(`[`, maxNestingDepth+1) + strings.Repeat(`]`, maxNestingDepth+1))
+	maxArrays := []byte(strings.Repeat(`[`, maxDepth+1) + strings.Repeat(`]`, maxDepth+1))
 	trimObject := func(b []byte) []byte { return b[len(`{"":`) : len(b)-len(`}`)] }
-	maxObjects := []byte(strings.Repeat(`{"":`, maxNestingDepth+1) + `""` + strings.Repeat(`}`, maxNestingDepth+1))
+	maxObjects := []byte(strings.Repeat(`{"":`, maxDepth+1) + `""` + strings.Repeat(`}`, maxDepth+1))
 
 	t.Run("Decoder", func(t *testing.T) {
 		var dec Decoder
@@ -624,88 +674,88 @@ func TestCoderMaxDepth(t *testing.T) {
 		}
 
 		t.Run("ArraysValid/SingleValue", func(t *testing.T) {
-			dec.s.reset(trimArray(maxArrays), nil)
-			checkReadValue(t, maxNestingDepth*len(`[]`), nil)
+			dec.s.reset(trimArray(maxArrays), nil, opts...)
+			checkReadValue(t, maxDepth*len(`[]`), nil)
 		})
 		t.Run("ArraysValid/TokenThenValue", func(t *testing.T) {
-			dec.s.reset(trimArray(maxArrays), nil)
+			dec.s.reset(trimArray(maxArrays), nil, opts...)
 			checkReadToken(t, '[', nil)
-			checkReadValue(t, (maxNestingDepth-1)*len(`[]`), nil)
+			checkReadValue(t, (maxDepth-1)*len(`[]`), nil)
 			checkReadToken(t, ']', nil)
 		})
 		t.Run("ArraysValid/AllTokens", func(t *testing.T) {
-			dec.s.reset(trimArray(maxArrays), nil)
-			for range maxNestingDepth {
+			dec.s.reset(trimArray(maxArrays), nil, opts...)
+			for range maxDepth {
 				checkReadToken(t, '[', nil)
 			}
-			for range maxNestingDepth {
+			for range maxDepth {
 				checkReadToken(t, ']', nil)
 			}
 		})
 
 		wantErr := &SyntacticError{
-			ByteOffset:  maxNestingDepth,
-			JSONPointer: Pointer(strings.Repeat("/0", maxNestingDepth)),
-			Err:         errMaxDepth,
+			ByteOffset:  int64(maxDepth),
+			JSONPointer: Pointer(strings.Repeat("/0", maxDepth)),
+			Err:         ErrMaxDepth,
 		}
 		t.Run("ArraysInvalid/SingleValue", func(t *testing.T) {
-			dec.s.reset(maxArrays, nil)
+			dec.s.reset(maxArrays, nil, opts...)
 			checkReadValue(t, 0, wantErr)
 		})
 		t.Run("ArraysInvalid/TokenThenValue", func(t *testing.T) {
-			dec.s.reset(maxArrays, nil)
+			dec.s.reset(maxArrays, nil, opts...)
 			checkReadToken(t, '[', nil)
 			checkReadValue(t, 0, wantErr)
 		})
 		t.Run("ArraysInvalid/AllTokens", func(t *testing.T) {
-			dec.s.reset(maxArrays, nil)
-			for range maxNestingDepth {
+			dec.s.reset(maxArrays, nil, opts...)
+			for range maxDepth {
 				checkReadToken(t, '[', nil)
 			}
 			checkReadValue(t, 0, wantErr)
 		})
 
 		t.Run("ObjectsValid/SingleValue", func(t *testing.T) {
-			dec.s.reset(trimObject(maxObjects), nil)
-			checkReadValue(t, maxNestingDepth*len(`{"":}`)+len(`""`), nil)
+			dec.s.reset(trimObject(maxObjects), nil, opts...)
+			checkReadValue(t, maxDepth*len(`{"":}`)+len(`""`), nil)
 		})
 		t.Run("ObjectsValid/TokenThenValue", func(t *testing.T) {
-			dec.s.reset(trimObject(maxObjects), nil)
+			dec.s.reset(trimObject(maxObjects), nil, opts...)
 			checkReadToken(t, '{', nil)
 			checkReadToken(t, '"', nil)
-			checkReadValue(t, (maxNestingDepth-1)*len(`{"":}`)+len(`""`), nil)
+			checkReadValue(t, (maxDepth-1)*len(`{"":}`)+len(`""`), nil)
 			checkReadToken(t, '}', nil)
 		})
 		t.Run("ObjectsValid/AllTokens", func(t *testing.T) {
-			dec.s.reset(trimObject(maxObjects), nil)
-			for range maxNestingDepth {
+			dec.s.reset(trimObject(maxObjects), nil, opts...)
+			for range maxDepth {
 				checkReadToken(t, '{', nil)
 				checkReadToken(t, '"', nil)
 			}
 			checkReadToken(t, '"', nil)
-			for range maxNestingDepth {
+			for range maxDepth {
 				checkReadToken(t, '}', nil)
 			}
 		})
 
 		wantErr = &SyntacticError{
-			ByteOffset:  maxNestingDepth * int64(len(`{"":`)),
-			JSONPointer: Pointer(strings.Repeat("/", maxNestingDepth)),
-			Err:         errMaxDepth,
+			ByteOffset:  int64(maxDepth) * int64(len(`{"":`)),
+			JSONPointer: Pointer(strings.Repeat("/", maxDepth)),
+			Err:         ErrMaxDepth,
 		}
 		t.Run("ObjectsInvalid/SingleValue", func(t *testing.T) {
-			dec.s.reset(maxObjects, nil)
+			dec.s.reset(maxObjects, nil, opts...)
 			checkReadValue(t, 0, wantErr)
 		})
 		t.Run("ObjectsInvalid/TokenThenValue", func(t *testing.T) {
-			dec.s.reset(maxObjects, nil)
+			dec.s.reset(maxObjects, nil, opts...)
 			checkReadToken(t, '{', nil)
 			checkReadToken(t, '"', nil)
 			checkReadValue(t, 0, wantErr)
 		})
 		t.Run("ObjectsInvalid/AllTokens", func(t *testing.T) {
-			dec.s.reset(maxObjects, nil)
-			for range maxNestingDepth {
+			dec.s.reset(maxObjects, nil, opts...)
+			for range maxDepth {
 				checkReadToken(t, '{', nil)
 				checkReadToken(t, '"', nil)
 			}
@@ -729,45 +779,45 @@ func TestCoderMaxDepth(t *testing.T) {
 		}
 
 		wantErr := &SyntacticError{
-			ByteOffset:  maxNestingDepth,
-			JSONPointer: Pointer(strings.Repeat("/0", maxNestingDepth)),
-			Err:         errMaxDepth,
+			ByteOffset:  int64(maxDepth),
+			JSONPointer: Pointer(strings.Repeat("/0", maxDepth)),
+			Err:         ErrMaxDepth,
 		}
 		t.Run("Arrays/SingleValue", func(t *testing.T) {
-			enc.s.reset(enc.s.Buf[:0], nil)
+			enc.s.reset(enc.s.Buf[:0], nil, opts...)
 			checkWriteValue(t, maxArrays, wantErr)
 			checkWriteValue(t, trimArray(maxArrays), nil)
 		})
 		t.Run("Arrays/TokenThenValue", func(t *testing.T) {
-			enc.s.reset(enc.s.Buf[:0], nil)
+			enc.s.reset(enc.s.Buf[:0], nil, opts...)
 			checkWriteToken(t, BeginArray, nil)
 			checkWriteValue(t, trimArray(maxArrays), wantErr)
 			checkWriteValue(t, trimArray(trimArray(maxArrays)), nil)
 			checkWriteToken(t, EndArray, nil)
 		})
 		t.Run("Arrays/AllTokens", func(t *testing.T) {
-			enc.s.reset(enc.s.Buf[:0], nil)
-			for range maxNestingDepth {
+			enc.s.reset(enc.s.Buf[:0], nil, opts...)
+			for range maxDepth {
 				checkWriteToken(t, BeginArray, nil)
 			}
 			checkWriteToken(t, BeginArray, wantErr)
-			for range maxNestingDepth {
+			for range maxDepth {
 				checkWriteToken(t, EndArray, nil)
 			}
 		})
 
 		wantErr = &SyntacticError{
-			ByteOffset:  maxNestingDepth * int64(len(`{"":`)),
-			JSONPointer: Pointer(strings.Repeat("/", maxNestingDepth)),
-			Err:         errMaxDepth,
+			ByteOffset:  int64(maxDepth) * int64(len(`{"":`)),
+			JSONPointer: Pointer(strings.Repeat("/", maxDepth)),
+			Err:         ErrMaxDepth,
 		}
 		t.Run("Objects/SingleValue", func(t *testing.T) {
-			enc.s.reset(enc.s.Buf[:0], nil)
+			enc.s.reset(enc.s.Buf[:0], nil, opts...)
 			checkWriteValue(t, maxObjects, wantErr)
 			checkWriteValue(t, trimObject(maxObjects), nil)
 		})
 		t.Run("Objects/TokenThenValue", func(t *testing.T) {
-			enc.s.reset(enc.s.Buf[:0], nil)
+			enc.s.reset(enc.s.Buf[:0], nil, opts...)
 			checkWriteToken(t, BeginObject, nil)
 			checkWriteToken(t, String(""), nil)
 			checkWriteValue(t, trimObject(maxObjects), wantErr)
@@ -775,8 +825,8 @@ func TestCoderMaxDepth(t *testing.T) {
 			checkWriteToken(t, EndObject, nil)
 		})
 		t.Run("Objects/AllTokens", func(t *testing.T) {
-			enc.s.reset(enc.s.Buf[:0], nil)
-			for range maxNestingDepth - 1 {
+			enc.s.reset(enc.s.Buf[:0], nil, opts...)
+			for range maxDepth - 1 {
 				checkWriteToken(t, BeginObject, nil)
 				checkWriteToken(t, String(""), nil)
 			}
@@ -784,10 +834,21 @@ func TestCoderMaxDepth(t *testing.T) {
 			checkWriteToken(t, String(""), nil)
 			checkWriteToken(t, BeginObject, wantErr)
 			checkWriteToken(t, String(""), nil)
-			for range maxNestingDepth {
+			for range maxDepth {
 				checkWriteToken(t, EndObject, nil)
 			}
 		})
+	})
+
+	t.Run("Canonicalize", func(t *testing.T) {
+		v := Value(trimObject(maxObjects)).Clone()
+		if err := v.Canonicalize(opts...); err != nil {
+			t.Fatalf("Value.Canonicalize error: %v", err)
+		}
+		v = Value(maxObjects).Clone()
+		if err := v.Canonicalize(opts...); !errors.Is(err, ErrMaxDepth) {
+			t.Fatalf("Value.Canonicalize = %v, want %v", err, ErrMaxDepth)
+		}
 	})
 }
 

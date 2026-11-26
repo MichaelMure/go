@@ -10077,9 +10077,106 @@ func TestMarshalEmptyMaxDepth(t *testing.T) {
 			if _, err := Marshal(in); err != nil {
 				t.Fatalf("%s: Marshal error: %v", tt.name.Where, err)
 			}
-			if _, err := Marshal([]any{in}); err == nil || !strings.Contains(err.Error(), "exceeded max depth") {
-				t.Fatalf("%s: Marshal error mismatch:\ngot  %v\nwant exceeded max depth", tt.name.Where, err)
+			if _, err := Marshal([]any{in}); !errors.Is(err, jsontext.ErrMaxDepth) {
+				t.Fatalf("%s: Marshal error mismatch:\ngot  %v\nwant %v", tt.name.Where, err, jsontext.ErrMaxDepth)
 			}
 		})
+	}
+}
+
+// TestDepthLimit verifies that jsontext.WithDepthLimit is respected when
+// marshaling and unmarshaling.
+func TestDepthLimit(t *testing.T) {
+	if err := Unmarshal([]byte(`[[1]]`), new(any), jsontext.WithDepthLimit(2)); err != nil {
+		t.Fatalf("Unmarshal error: %v", err)
+	}
+	if err := Unmarshal([]byte(`[[1]]`), new(any), jsontext.WithDepthLimit(1)); !errors.Is(err, jsontext.ErrMaxDepth) {
+		t.Fatalf("Unmarshal = %v, want %v", err, jsontext.ErrMaxDepth)
+	}
+	if err := Unmarshal([]byte(`[[1]]`), new([][]int), jsontext.WithDepthLimit(1)); !errors.Is(err, jsontext.ErrMaxDepth) {
+		t.Fatalf("Unmarshal = %v, want %v", err, jsontext.ErrMaxDepth)
+	}
+	if _, err := Marshal([][]int{{1}}, jsontext.WithDepthLimit(2)); err != nil {
+		t.Fatalf("Marshal error: %v", err)
+	}
+	if _, err := Marshal([][]int{{1}}, jsontext.WithDepthLimit(1)); !errors.Is(err, jsontext.ErrMaxDepth) {
+		t.Fatalf("Marshal = %v, want %v", err, jsontext.ErrMaxDepth)
+	}
+
+	// Empty JSON arrays and objects are subject to the limit
+	// even though they are marshaled through a fast path.
+	for _, v := range []any{[][]int{{}}, []map[string]int{{}}, []any{[]any{}}, []any{map[string]any{}}} {
+		if _, err := Marshal(v, jsontext.WithDepthLimit(1)); !errors.Is(err, jsontext.ErrMaxDepth) {
+			t.Fatalf("Marshal(%T) = %v, want %v", v, err, jsontext.ErrMaxDepth)
+		}
+	}
+
+	// An embedded jsontext.Value may be nested up to a limit above the default.
+	type Embed struct {
+		X jsontext.Value `json:",embed"`
+	}
+	n := jsonopts.DefaultDepthLimit
+	in := Embed{jsontext.Value(`{"":` + strings.Repeat("[", n) + strings.Repeat("]", n) + `}`)}
+	if _, err := Marshal(in, jsontext.WithDepthLimit(n+1)); err != nil {
+		t.Fatalf("Marshal error: %v", err)
+	}
+	if _, err := Marshal(in); !errors.Is(err, jsontext.ErrMaxDepth) {
+		t.Fatalf("Marshal = %v, want %v", err, jsontext.ErrMaxDepth)
+	}
+
+	// An embedded jsontext.Value is limited by the depth of its enclosing object,
+	// so the error reports the first JSON value that exceeds the limit.
+	for _, raw := range []string{`{"member":[]}`, `{"member":[[]]}`} {
+		_, err := Marshal([]Embed{{jsontext.Value(raw)}}, jsontext.WithDepthLimit(2))
+		var serr *SemanticError
+		var xerr *jsontext.SyntacticError
+		if !errors.As(err, &serr) || serr.JSONPointer != "/0/member" ||
+			!errors.As(err, &xerr) || xerr.JSONPointer != "/member" || xerr.Err != jsontext.ErrMaxDepth {
+			t.Fatalf("Marshal(%s) = %v, want %v within /0/member", raw, err, jsontext.ErrMaxDepth)
+		}
+	}
+
+	// Options passed to UnmarshalDecode or MarshalEncode only apply to that call.
+	dec := jsontext.NewDecoder(strings.NewReader(`[[1]] [[[1]]]`))
+	if err := UnmarshalDecode(dec, new(any), jsontext.WithDepthLimit(2)); err != nil {
+		t.Fatalf("UnmarshalDecode error: %v", err)
+	}
+	if err := UnmarshalDecode(dec, new(any)); err != nil {
+		t.Fatalf("UnmarshalDecode error: %v", err)
+	}
+	enc := jsontext.NewEncoder(new(bytes.Buffer))
+	if err := MarshalEncode(enc, [][]int{{1}}, jsontext.WithDepthLimit(2)); err != nil {
+		t.Fatalf("MarshalEncode error: %v", err)
+	}
+	if err := MarshalEncode(enc, [][][]int{{{1}}}); err != nil {
+		t.Fatalf("MarshalEncode error: %v", err)
+	}
+
+	// The limit applies to the depth within the top-level value,
+	// even if the Decoder or Encoder is already nested deeper than the limit.
+	// The limit must be reported before reaching the invalid character.
+	for _, in := range []string{`[[[x]]]`, `[[{"":x}]]`} {
+		for _, out := range []any{new(any), new(jsontext.Value)} {
+			dec := jsontext.NewDecoder(strings.NewReader(in))
+			for range 2 {
+				if _, err := dec.ReadToken(); err != nil {
+					t.Fatalf("ReadToken error: %v", err)
+				}
+			}
+			if err := UnmarshalDecode(dec, out, jsontext.WithDepthLimit(1)); !errors.Is(err, jsontext.ErrMaxDepth) {
+				t.Fatalf("UnmarshalDecode(%s, %T) = %v, want %v", in, out, err, jsontext.ErrMaxDepth)
+			}
+		}
+	}
+	for _, in := range []any{[]int{1}, jsontext.Value(`[x]`), jsontext.Value(`{"":x}`)} {
+		enc := jsontext.NewEncoder(new(bytes.Buffer))
+		for range 2 {
+			if err := enc.WriteToken(jsontext.BeginArray); err != nil {
+				t.Fatalf("WriteToken error: %v", err)
+			}
+		}
+		if err := MarshalEncode(enc, in, jsontext.WithDepthLimit(1)); !errors.Is(err, jsontext.ErrMaxDepth) {
+			t.Fatalf("MarshalEncode(%s) = %v, want %v", in, err, jsontext.ErrMaxDepth)
+		}
 	}
 }

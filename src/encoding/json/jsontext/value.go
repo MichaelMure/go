@@ -91,10 +91,11 @@ func (v Value) String() string {
 // Relevant options include:
 //   - [AllowDuplicateNames]
 //   - [AllowInvalidUTF8]
+//   - [WithDepthLimit]
 //
 // All other options are ignored.
 func (v Value) IsValid(opts ...Options) bool {
-	// TODO: Document support for [WithByteLimit] and [WithDepthLimit].
+	// TODO: Document support for [WithByteLimit].
 	d := getBufferedDecoder(v, opts...)
 	defer putBufferedDecoder(d)
 	_, errVal := d.ReadValue()
@@ -122,13 +123,14 @@ func (v Value) IsValid(opts ...Options) bool {
 //   - [Multiline]
 //   - [WithIndent]
 //   - [WithIndentPrefix]
+//   - [WithDepthLimit]
 //
 // All other options are ignored.
 //
 // It is guaranteed to succeed if the value is valid according to the same options.
 // If the value is already formatted, then the buffer is not mutated.
 func (v *Value) Format(opts ...Options) error {
-	// TODO: Document support for [WithByteLimit] and [WithDepthLimit].
+	// TODO: Document support for [WithByteLimit].
 	return v.format(opts, nil)
 }
 
@@ -297,6 +299,7 @@ func putObjectMembers(ns *[]objectMember) {
 
 // mustReorderObjects reorders in-place all object members in a JSON value,
 // which must be valid otherwise it panics.
+// The caller is responsible for enforcing the depth limit.
 func mustReorderObjects(b []byte) {
 	// Obtain a buffered encoder just to use its internal buffer as
 	// a scratch buffer for reordering object members.
@@ -304,7 +307,9 @@ func mustReorderObjects(b []byte) {
 	defer putBufferedEncoder(e2)
 
 	// Disable unnecessary checks to syntactically parse the JSON value.
-	d := getBufferedDecoder(b)
+	// The caller already enforced its depth limit, which may exceed the default
+	// and also bounds the recursion of mustReorderObjectsFromDecoder.
+	d := getBufferedDecoder(b, WithDepthLimit(0))
 	defer putBufferedDecoder(d)
 	d.s.Flags.Set(jsonflags.AllowDuplicateNames | jsonflags.AllowInvalidUTF8 | 1)
 	mustReorderObjectsFromDecoder(d, &e2.s.Buf) // per RFC 8785, section 3.2.3

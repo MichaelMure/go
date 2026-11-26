@@ -255,11 +255,11 @@ func (s *stateMachine) append(k Kind) error {
 	case '0':
 		return s.appendNumber()
 	case '{':
-		return s.pushObject()
+		return s.pushObject(maxNestingDepth)
 	case '}':
 		return s.popObject()
 	case '[':
-		return s.pushArray()
+		return s.pushArray(maxNestingDepth)
 	case ']':
 		return s.popArray()
 	default:

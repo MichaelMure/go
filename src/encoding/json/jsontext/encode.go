@@ -415,7 +415,7 @@ func (e *encoderState) WriteToken(t Token) error {
 		err = e.Tokens.appendNumber()
 	case '{':
 		b = append(b, '{')
-		if err = e.Tokens.pushObject(); err != nil {
+		if err = e.Tokens.pushObject(e.MaxDepth()); err != nil {
 			break
 		}
 		e.Names.push()
@@ -434,7 +434,7 @@ func (e *encoderState) WriteToken(t Token) error {
 		}
 	case '[':
 		b = append(b, '[')
-		if err = e.Tokens.pushArray(); err != nil {
+		if err = e.Tokens.pushArray(e.MaxDepth()); err != nil {
 			break
 		}
 		e.Flags.Clear(jsonflags.TagFlags) // tags only apply to current depth
@@ -598,7 +598,7 @@ func (e *encoderState) WriteValue(v Value) error {
 	case '0':
 		err = e.Tokens.appendNumber()
 	case '{':
-		if err = e.Tokens.pushObject(); err != nil {
+		if err = e.Tokens.pushObject(e.MaxDepth()); err != nil {
 			break
 		}
 		if err = e.Tokens.popObject(); err != nil {
@@ -608,7 +608,7 @@ func (e *encoderState) WriteValue(v Value) error {
 			mustReorderObjects(b[pos:])
 		}
 	case '[':
-		if err = e.Tokens.pushArray(); err != nil {
+		if err = e.Tokens.pushArray(e.MaxDepth()); err != nil {
 			break
 		}
 		if err = e.Tokens.popArray(); err != nil {
@@ -742,8 +742,8 @@ func (e *encoderState) reformatObject(dst []byte, src Value, depth int) ([]byte,
 	// Append object begin.
 	if len(src) == 0 || src[0] != '{' {
 		panic("BUG: reformatObject must be called with a buffer that starts with '{'")
-	} else if depth == maxNestingDepth+1 {
-		return dst, 0, errMaxDepth
+	} else if uint(depth) > e.MaxDepth() {
+		return dst, 0, ErrMaxDepth
 	}
 	dst = append(dst, '{')
 	n := len("{")
@@ -853,8 +853,8 @@ func (e *encoderState) reformatArray(dst []byte, src Value, depth int) ([]byte, 
 	// Append array begin.
 	if len(src) == 0 || src[0] != '[' {
 		panic("BUG: reformatArray must be called with a buffer that starts with '['")
-	} else if depth == maxNestingDepth+1 {
-		return dst, 0, errMaxDepth
+	} else if uint(depth) > e.MaxDepth() {
+		return dst, 0, ErrMaxDepth
 	}
 	dst = append(dst, '[')
 	n := len("[")

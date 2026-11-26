@@ -632,7 +632,7 @@ func (d *decoderState) ReadToken() (Token, error) {
 		return Token{raw: &d.decodeBuffer, num: uint64(d.previousOffsetStart())}, nil
 
 	case '{':
-		if err = d.Tokens.pushObject(); err != nil {
+		if err = d.Tokens.pushObject(d.MaxDepth()); err != nil {
 			return Token{}, wrapSyntacticError(d, err, pos, +1)
 		}
 		d.Names.push()
@@ -657,7 +657,7 @@ func (d *decoderState) ReadToken() (Token, error) {
 		return EndObject, nil
 
 	case '[':
-		if err = d.Tokens.pushArray(); err != nil {
+		if err = d.Tokens.pushArray(d.MaxDepth()); err != nil {
 			return Token{}, wrapSyntacticError(d, err, pos, +1)
 		}
 		d.Flags.Clear(jsonflags.TagFlags) // tags only apply to current depth
@@ -770,14 +770,14 @@ func (d *decoderState) ReadValue(flags *jsonwire.ValueFlags) (Value, error) {
 	case '0':
 		err = d.Tokens.appendNumber()
 	case '{':
-		if err = d.Tokens.pushObject(); err != nil {
+		if err = d.Tokens.pushObject(d.MaxDepth()); err != nil {
 			break
 		}
 		if err = d.Tokens.popObject(); err != nil {
 			panic("BUG: popObject should never fail immediately after pushObject: " + err.Error())
 		}
 	case '[':
-		if err = d.Tokens.pushArray(); err != nil {
+		if err = d.Tokens.pushArray(d.MaxDepth()); err != nil {
 			break
 		}
 		if err = d.Tokens.popArray(); err != nil {
@@ -996,8 +996,8 @@ func (d *decoderState) consumeObject(flags *jsonwire.ValueFlags, pos, depth int)
 	// Handle before start.
 	if uint(pos) >= uint(len(d.buf)) || d.buf[pos] != '{' {
 		panic("BUG: consumeObject must be called with a buffer that starts with '{'")
-	} else if depth == maxNestingDepth+1 {
-		return pos, errMaxDepth
+	} else if uint(depth) > d.MaxDepth() {
+		return pos, ErrMaxDepth
 	}
 	pos++
 
@@ -1091,8 +1091,8 @@ func (d *decoderState) consumeArray(flags *jsonwire.ValueFlags, pos, depth int) 
 	// Handle before start.
 	if uint(pos) >= uint(len(d.buf)) || d.buf[pos] != '[' {
 		panic("BUG: consumeArray must be called with a buffer that starts with '['")
-	} else if depth == maxNestingDepth+1 {
-		return pos, errMaxDepth
+	} else if uint(depth) > d.MaxDepth() {
+		return pos, ErrMaxDepth
 	}
 	pos++
 
