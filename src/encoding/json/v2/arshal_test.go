@@ -10046,3 +10046,40 @@ func TestNilPanic(t *testing.T) {
 	checkPanic("UnmarshalRead", "nil io.Reader", func() { UnmarshalRead(nil, new(any)) })
 	checkPanic("UnmarshalDecode", "nil jsontext.Decoder", func() { UnmarshalDecode(nil, new(any)) })
 }
+
+// TestMarshalEmptyMaxDepth verifies that empty JSON arrays and objects
+// respect the depth limit even though they are marshaled through a fast path.
+func TestMarshalEmptyMaxDepth(t *testing.T) {
+	tests := []struct {
+		name jsontest.CaseName
+		in   any
+	}{{
+		name: jsontest.Name("Slice"),
+		in:   [][]int{{}},
+	}, {
+		name: jsontest.Name("Map"),
+		in:   []map[string]int{{}},
+	}, {
+		name: jsontest.Name("AnySlice"),
+		in:   []any{[]any{}},
+	}, {
+		name: jsontest.Name("AnyMap"),
+		in:   []any{map[string]any{}},
+	}}
+
+	for _, tt := range tests {
+		t.Run(tt.name.Name, func(t *testing.T) {
+			// Nest the input such that the empty array or object is at the limit.
+			in := tt.in
+			for range jsonopts.DefaultDepthLimit - 2 {
+				in = []any{in}
+			}
+			if _, err := Marshal(in); err != nil {
+				t.Fatalf("%s: Marshal error: %v", tt.name.Where, err)
+			}
+			if _, err := Marshal([]any{in}); err == nil || !strings.Contains(err.Error(), "exceeded max depth") {
+				t.Fatalf("%s: Marshal error mismatch:\ngot  %v\nwant exceeded max depth", tt.name.Where, err)
+			}
+		})
+	}
+}

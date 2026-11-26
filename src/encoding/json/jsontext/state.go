@@ -14,6 +14,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"encoding/json/internal/jsonopts"
 	"encoding/json/internal/jsonwire"
 )
 
@@ -48,9 +49,8 @@ var (
 	errInvalidNamespace = errors.New("object namespace is in an invalid state")
 )
 
-// Per RFC 8259, section 9, implementations may enforce a maximum depth.
-// Such a limit is necessary to prevent stack overflows.
-const maxNestingDepth = 10000
+// maxNestingDepth is the maximum nesting depth of JSON objects and arrays.
+const maxNestingDepth = jsonopts.DefaultDepthLimit
 
 type state struct {
 	// Tokens validates whether the next token kind is valid.

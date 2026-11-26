@@ -202,6 +202,11 @@ func ChangedWhitespace(s1, s2 Struct) bool {
 		(s2.Flags.Get(jsonflags.Multiline) && (s1.Indent != s2.Indent || s1.IndentPrefix != s2.IndentPrefix))
 }
 
+// DefaultDepthLimit is the maximum nesting depth of JSON objects and arrays.
+// Per RFC 8259, section 9, implementations may enforce a maximum depth.
+// Such a limit is necessary to prevent stack overflows.
+const DefaultDepthLimit = 10000
+
 type (
 	Indent       string // jsontext.WithIndent
 	IndentPrefix string // jsontext.WithIndentPrefix

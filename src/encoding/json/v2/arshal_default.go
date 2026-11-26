@@ -995,7 +995,8 @@ func makeMapMarshaler(t reflect.Type) *marshaler {
 				return enc.WriteToken(jsontext.Null)
 			}
 			// Optimize for marshaling an empty map without any preceding whitespace.
-			if optimizeCommon && !mo.Flags.Get(jsonflags.AnyWhitespace) && !xe.Tokens.Last.NeedObjectName() {
+			// If that would exceed the depth limit, let the slow path report the error.
+			if optimizeCommon && !mo.Flags.Get(jsonflags.AnyWhitespace) && !xe.Tokens.Last.NeedObjectName() && xe.Tokens.Depth() <= jsonopts.DefaultDepthLimit {
 				xe.CommitBuffer(append(xe.Tokens.MayAppendDelim(xe.Buf, '{'), "{}"...))
 				xe.Tokens.Last.Increment()
 				if xe.NeedFlush() {
@@ -1730,7 +1731,8 @@ func makeSliceMarshaler(t reflect.Type) *marshaler {
 				return enc.WriteToken(jsontext.Null)
 			}
 			// Optimize for marshaling an empty slice without any preceding whitespace.
-			if optimizeCommon && !mo.Flags.Get(jsonflags.AnyWhitespace) && !xe.Tokens.Last.NeedObjectName() {
+			// If that would exceed the depth limit, let the slow path report the error.
+			if optimizeCommon && !mo.Flags.Get(jsonflags.AnyWhitespace) && !xe.Tokens.Last.NeedObjectName() && xe.Tokens.Depth() <= jsonopts.DefaultDepthLimit {
 				xe.CommitBuffer(append(xe.Tokens.MayAppendDelim(xe.Buf, '['), "[]"...))
 				xe.Tokens.Last.Increment()
 				if xe.NeedFlush() {
