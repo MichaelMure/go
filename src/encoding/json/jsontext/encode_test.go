@@ -736,6 +736,24 @@ func testEncoderErrors(t *testing.T, where jsontest.CasePos, opts []Options, cal
 	}
 }
 
+// TestEncoderBeginErrorTagFlags verifies that WriteToken preserves
+// the tag flags if it fails to begin a JSON object or array.
+func TestEncoderBeginErrorTagFlags(t *testing.T) {
+	for _, tok := range []Token{BeginObject, BeginArray} {
+		enc := NewEncoder(new(bytes.Buffer))
+		if err := enc.WriteToken(BeginObject); err != nil {
+			t.Fatalf("Encoder.WriteToken error: %v", err)
+		}
+		enc.s.Flags.Set(jsonflags.StringTag | 1)
+		if err := enc.WriteToken(tok); !errors.Is(err, ErrNonStringName) {
+			t.Fatalf("Encoder.WriteToken(%v) = %v, want %v", tok, err, ErrNonStringName)
+		}
+		if !enc.s.Flags.Get(jsonflags.StringTag) {
+			t.Errorf("Encoder.WriteToken(%v) cleared the tag flags", tok)
+		}
+	}
+}
+
 // TestEncoderReset tests that the encoder preserves its internal
 // buffer between Reset calls to avoid frequent allocations when reusing the encoder.
 // It ensures that the buffer capacity is maintained while avoiding aliasing

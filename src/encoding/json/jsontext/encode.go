@@ -434,7 +434,9 @@ func (e *encoderState) WriteToken(t Token) error {
 		}
 	case '[':
 		b = append(b, '[')
-		err = e.Tokens.pushArray()
+		if err = e.Tokens.pushArray(); err != nil {
+			break
+		}
 		e.Flags.Clear(jsonflags.TagFlags) // tags only apply to current depth
 	case ']':
 		b = append(b, ']')
